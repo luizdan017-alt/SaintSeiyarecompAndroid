@@ -374,7 +374,7 @@ static void touch_hud_poll(void) {
     int k = __atomic_exchange_n(&touch_hud_toggle, 0, __ATOMIC_ACQ_REL);
     if (k & 1) panel_on = !panel_on;
     if (k & 2) widescreen_toggle();
-    if (k & 4) android_interp_off = !android_interp_off;
+    if (k & 4) { android_interp_off = !android_interp_off; rt_log("display", "interpolacao %s", android_interp_off ? "desligada" : "ligada"); }
     if (k & 8) gpu_set_vsync(!gpu_vsync());
 }
 /* (VU1 time includes the XGKICKs it makes, which gs_ns counts too) */

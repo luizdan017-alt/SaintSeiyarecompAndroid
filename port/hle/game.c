@@ -4,6 +4,9 @@
  * the executable loaded picks the translated code the CPU dispatches to (cpu.c) and the column of
  * game.h the native code reads its addresses from.
  */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "game.h"
 #include "runtime.h"
 
@@ -36,7 +39,13 @@ int game_select(const void *elf, u32 size) {
     int v = -1;
     for (int i = 0; i < GAME_VERSIONS; i++)
         if (known[i].fnv == h) v = i;
-    if (v < 0) return -1;
+    if (v < 0) {
+        const char *am = getenv("SSTHEH_ACCEPT_MOD");
+        if (!am || !*am || !strcmp(am, "0")) return -1;
+        v = !strcmp(am, "jp") ? GAME_JP : GAME_EU;
+        rt_log("game", "ATENCAO: executavel diferente do original (fnv %016llX, %u bytes): usando o codigo recompilado %s (modo experimental)",
+               (unsigned long long)h, size, v == GAME_JP ? "JP" : "EU");
+    }
     game_version = (GameVersion)v;
     for (int i = 0; i < GA_COUNT; i++) game_addr[i] = table[v][i];
     rt_functab = v == GAME_JP ? jp_functab : eu_functab;

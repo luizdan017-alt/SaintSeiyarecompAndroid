@@ -57,3 +57,15 @@ Botoes INT (interpolacao) e 16:9 (widescreen) no topo da tela do jogo: `touch_hu
 `interpolate()` (port/gs/display.c) agora so mistura um desenho se TODOS os vertices tem a mesma profundidade (<= 0,1) e as
 mesmas coordenadas de textura (<= 2 texels, ou 0,03 em STQ) nos dois quadros. Com a interpolacao desligada as manchas pretas
 nas colunas nao apareciam; com ela ligada apareciam.
+
+## Diagnostico de musicas
+`port/hle/cdvd.c`: `afs_init()/afs_note()` registram no log, uma vez por entrada, os trechos do `AFSDATA.AFS` que o jogo le
+(com a marca "[ADX: musica ou voz]"). Nao altera o comportamento. Serve para descobrir quais entradas sao as musicas de cada fase.
+
+## ISO modificada (dublagem em portugues)
+`port/hle/game.c`: com `SSTHEH_ACCEPT_MOD=1` (opcao do app) um executavel diferente do original e aceito e roda com o codigo
+recompilado da versao EU (`=jp` para a JP). Experimental: depende de o hack ter mudado so dados, nao codigo.
+
+## Trocar musicas
+(A tela de troca de musicas e o codificador ADX ficaram de fora desta versao.)
+`port/hle/cdvd.c`: lista as entradas ADX lidas (afs_adx.txt) e serve `music/<entrada>.adx` no lugar da entrada original.

@@ -49,6 +49,7 @@ int cdvd_open(const char *path) {
     if (!iso) return -1;
     if (find_layout()) { rt_log("cdvd", "%s: no ISO 9660 volume in it", path); fclose(iso); iso = NULL; return -1; }
     rt_log("cdvd", "disc image %s%s", path, stride == SECTOR ? "" : stride == 2448 ? " (2448-byte sectors)" : " (raw sectors)");
+    { extern void afs_init_pub(void); afs_init_pub(); }
     return 0;
 }
 
@@ -98,6 +99,108 @@ static int ra_read(FILE *f, u32 lsn, u32 count, u8 *out) {
     return 0;
 }
 
+/* ---- AFSDATA.AFS (Android): lista as musicas (ADX) que o jogo le e troca por arquivos do usuario ----
+ * - registra em afs_adx.txt (uma linha por entrada ADX, na 1a vez que e lida): indice, deslocamento, tamanho e o
+ *   inicio do cabecalho em hexadecimal (o app mostra a lista e usa o cabecalho como modelo);
+ * - se existir music/<indice>.adx, os bytes dessa entrada vem desse arquivo (o resto da ISO nao muda). */
+#include <dirent.h>
+#include <fcntl.h>
+int cdvd_find(const char *path, u32 *lsn, u32 *size);
+typedef struct { u32 idx; int fd; u64 size; } AfsRep;
+static u32 afs_lsn, afs_size, afs_n;
+static u32 *afs_toc;              /* pares (deslocamento, tamanho) de cada entrada */
+static u8 *afs_seen;
+static AfsRep afs_rep[64];
+static int afs_nrep;
+
+static void afs_init(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    u32 lsn, size;
+    if (!iso || !cdvd_find("\\DATA\\AFSDATA.AFS;1", &lsn, &size)) return;
+    int fd = fileno(iso);
+    u64 base = (u64)lsn * SECTOR;
+    u8 h[8];
+    if (pread(fd, h, 8, (off_t)base) != 8 || memcmp(h, "AFS", 3)) return;
+    u32 n;
+    memcpy(&n, h + 4, 4);
+    if (n == 0 || n > 100000) return;
+    u32 *t = malloc((size_t)n * 8);
+    if (!t || pread(fd, t, (size_t)n * 8, (off_t)(base + 8)) != (ssize_t)(n * 8)) { free(t); return; }
+    afs_toc = t; afs_n = n; afs_lsn = lsn; afs_size = size;
+    afs_seen = calloc(n, 1);
+    if (!afs_seen) { afs_toc = NULL; return; }
+    FILE *lf = fopen("afs_adx.txt", "r");                /* entradas ja registradas em partidas anteriores */
+    if (lf) {
+        char ln[512];
+        while (fgets(ln, sizeof ln, lf)) { unsigned i; if (sscanf(ln, "%u", &i) == 1 && i < n) afs_seen[i] = 1; }
+        fclose(lf);
+    }
+    DIR *d = opendir("music");                           /* musicas trocadas: music/<indice>.adx */
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d)) && afs_nrep < 64) {
+            unsigned i; char tail[8];
+            if (sscanf(e->d_name, "%u.%7s", &i, tail) != 2 || strcmp(tail, "adx") || i >= n) continue;
+            char p[64];
+            snprintf(p, sizeof p, "music/%u.adx", i);
+            int rfd = open(p, O_RDONLY);
+            off_t sz = rfd >= 0 ? lseek(rfd, 0, SEEK_END) : -1;
+            if (rfd < 0 || sz <= 0) { if (rfd >= 0) close(rfd); continue; }
+            afs_rep[afs_nrep++] = (AfsRep){i, rfd, (u64)sz};
+            rt_log("afs", "entrada %u trocada por %s (%lld bytes)", i, p, (long long)sz);
+        }
+        closedir(d);
+    }
+    rt_log("afs", "AFSDATA.AFS: %u entradas (lsn %u), %d trocadas", n, lsn, afs_nrep);
+}
+void afs_init_pub(void) { afs_init(); }
+
+static void afs_note(u32 lsn, u32 count) {
+    if (!afs_toc || !afs_seen || lsn < afs_lsn) return;
+    u64 off = (u64)(lsn - afs_lsn) * SECTOR;
+    if (off >= afs_size) return;
+    u64 end = off + (u64)count * SECTOR;
+    u32 lo = 0, hi = afs_n;
+    while (lo + 1 < hi) { u32 mid = (lo + hi) / 2; if (afs_toc[mid * 2] <= off) lo = mid; else hi = mid; }
+    for (u32 e = lo; e < afs_n && afs_toc[e * 2] < end; e++) {
+        if (afs_toc[e * 2 + 1] == 0 || (u64)afs_toc[e * 2] + afs_toc[e * 2 + 1] <= off || afs_seen[e]) continue;
+        afs_seen[e] = 1;
+        u8 m[128] = {0};
+        ssize_t got = pread(fileno(iso), m, sizeof m, (off_t)((u64)afs_lsn * SECTOR + afs_toc[e * 2]));
+        int adx = got >= 4 && m[0] == 0x80 && m[1] == 0x00;
+        rt_log("afs", "entrada %u: deslocamento %u, tamanho %u%s", e, afs_toc[e * 2], afs_toc[e * 2 + 1],
+               adx ? "  [ADX: musica ou voz]" : "");
+        if (adx && got == (ssize_t)sizeof m) {
+            FILE *lf = fopen("afs_adx.txt", "a");
+            if (lf) {
+                fprintf(lf, "%u %u %u ", e, afs_toc[e * 2], afs_toc[e * 2 + 1]);
+                for (size_t k = 0; k < sizeof m; k++) fprintf(lf, "%02x", m[k]);
+                fprintf(lf, "\n");
+                fclose(lf);
+            }
+        }
+    }
+}
+
+/* substitui, dentro do que foi lido, os bytes das entradas trocadas (alem do fim do arquivo novo: zeros) */
+static void afs_overlay(u32 lsn, u32 count, u8 *out) {
+    if (!afs_nrep || !afs_toc || lsn < afs_lsn) return;
+    u64 off = (u64)(lsn - afs_lsn) * SECTOR, end = off + (u64)count * SECTOR;
+    for (int r = 0; r < afs_nrep; r++) {
+        u64 eo = afs_toc[afs_rep[r].idx * 2], es = afs_toc[afs_rep[r].idx * 2 + 1];
+        u64 lo = off > eo ? off : eo, hi = end < eo + es ? end : eo + es;
+        if (lo >= hi) continue;
+        u64 n = hi - lo, ro = lo - eo;
+        memset(out + (lo - off), 0, (size_t)n);
+        if (ro < afs_rep[r].size) {
+            u64 take = afs_rep[r].size - ro < n ? afs_rep[r].size - ro : n;
+            if (pread(afs_rep[r].fd, out + (lo - off), (size_t)take, (off_t)ro) < 0) memset(out + (lo - off), 0, (size_t)take);
+        }
+    }
+}
+
 static pthread_mutex_t iso_lock = PTHREAD_MUTEX_INITIALIZER;   /* the EE and the IOP's modules both read */
 
 static int read_sectors(u32 lsn, u32 count, u8 *out) {
@@ -112,6 +215,7 @@ static int read_sectors(u32 lsn, u32 count, u8 *out) {
         for (u32 i = 0; i < count && ok; i++)
             ok = !fseeko(iso, (off_t)(lsn + i) * stride + skip, SEEK_SET) && fread(out + (size_t)i * SECTOR, SECTOR, 1, iso) == 1;
     }
+    if (ok) { afs_overlay(lsn, count, out); afs_note(lsn, count); }
     pthread_mutex_unlock(&iso_lock);
     clock_gettime(CLOCK_MONOTONIC, &t1_);
     long ms_ = (t1_.tv_sec - t0_.tv_sec) * 1000 + (t1_.tv_nsec - t0_.tv_nsec) / 1000000;
