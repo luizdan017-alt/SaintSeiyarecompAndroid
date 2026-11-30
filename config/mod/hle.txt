@@ -1,0 +1,53 @@
+# O SLES modificado (ISO com dublagem; carregador SjCRUNCH, imagem desempacotada): as funcoes do jogo trocadas por nativas,
+# como em port/hle.txt (EU). Achadas a partir dele comparando o C gerado (tools/mod/map_functions.py). Itens sem par seguro ficam de fora.
+0x00110C28 hle_tty_write   # EU 0x00110C28
+0x00123250 hle_sceCdInit   # EU 0x00123250
+0x00123930 hle_sceCdRead   # EU 0x00123930
+0x00122F20 hle_sceCdSync   # EU 0x00122F20
+0x001229E0 hle_sceCdSearchFile   # EU 0x001229E0
+0x00123530 hle_sceCdDiskReady   # EU 0x00123530
+0x00123728 hle_sceCdDiskReady   # EU 0x00123728
+0x00123BE0 hle_sceCdGetDiskType   # EU 0x00123BE0
+0x00123C78 hle_sceCdGetError   # EU 0x00123C78
+0x00123D10 hle_sceCdBreak   # EU 0x00123D10
+0x00123DC8 hle_sceCdMmode   # EU 0x00123DC8
+0x0024E560 hle_cri_print   # EU 0x0024E8D0
+0x002A7560 hle_frame_lines   # EU 0x002A78D0
+0x002BF810 hle_video_mode   # EU 0x002BFA80
+0x002C3470 hle_movie_step   # EU 0x002C3740
+0x001799B0 hle_csel_portraits   # EU 0x001798C0
+0x00138B20 hle_set_frame_wait   # EU 0x00138B20
+0x00132320 hle_mc2_getinfo   # EU 0x00132320
+0x001326B0 hle_mc2_format   # EU 0x001326B0
+0x00132FA8 hle_mc2_unformat   # EU 0x00132FA8
+0x001337D8 hle_mc2_read   # EU 0x001337D8
+0x001347F0 hle_mc2_write   # EU 0x001347F0
+0x00134230 hle_mc2_create   # EU 0x00134230
+0x00134D10 hle_mc2_delete   # EU 0x00134D10
+0x00135690 hle_mc2_rename   # EU 0x00135690
+0x00135108 hle_mc2_getdir   # EU 0x00135108
+0x00134F80 hle_mc2_chdir   # EU 0x00134F80
+0x00135578 hle_mc2_chmod   # EU 0x00135578
+0x00133320 hle_mc2_lookup   # EU 0x00133320
+0x001374F0 hle_mc2_request   # EU 0x001374F0
+0x002A0AE0 hle_widescreen_view before   # EU 0x002A0E50
+0x00100A20 hle_heap_free before   # EU 0x00100A20
+0x002F8070 hle_training_battle before   # EU 0x002F9140
+0x0031D220 hle_training_damage before   # EU 0x0031E5F0
+0x002FE360 hle_training_controller before   # EU 0x002FF490
+0x00100530 hle_csel_alloc before   # EU 0x00100530
+0x00102580 hle_csel_array before   # EU 0x00102580
+0x00179E70 hle_csel_borders_init before   # EU 0x00179D80
+0x00179CE0 hle_csel_borders_place before   # EU 0x00179BF0
+0x0017A2D0 hle_csel_lists before   # EU 0x0017A1E0
+0x00141A90 hle_csel_closing before   # EU 0x001419B0
+0x0017A120 hle_csel_show before   # EU 0x0017A030
+0x002FE8A0 hle_mash_any before   # EU 0x002FF9D0
+0x002FE830 hle_mash_face before   # EU 0x002FF960
+0x002FE770 hle_mash_face before   # EU 0x002FF8A0
+0x002FE7E0 hle_mash_some before   # EU 0x002FF910
+0x00155C70 hle_text_blit before   # EU 0x00155E40
+0x00313E00 hle_com_face   # EU 0x00315070
+0x00223F40 hle_training_menu_texts before   # EU 0x00224180
+0x0013BA30 hle_training_menu_cursor before   # EU 0x0013BA20
+0x0013DCF0 hle_training_menu_chosen before   # EU 0x0013DC10
