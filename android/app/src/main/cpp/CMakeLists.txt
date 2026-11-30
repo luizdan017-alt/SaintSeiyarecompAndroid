@@ -56,6 +56,7 @@ message(STATUS "otimizacao: codigo do jogo -${EE_OPT}, programas VU1 -${VU_OPT}"
 file(GLOB GEN_EE "${SS_ROOT}/generated/recomp/*.c")
 file(GLOB GEN_VU "${SS_ROOT}/generated/vu/*.c")
 file(GLOB GEN_JP "${SS_ROOT}/generated-jp/recomp/*.c")
+file(GLOB GEN_MOD "${SS_ROOT}/generated-mod/recomp/*.c")
 # runtime, kernel, IOP, GS e HLE
 file(GLOB_RECURSE PORT_C "${SS_ROOT}/port/*.c")
 
@@ -67,10 +68,11 @@ if(HAS_MTUNE_A73)
   list(APPEND FAST_OPTS -mtune=cortex-a73)
 endif()
 
-add_library(sstheh SHARED ${GEN_EE} ${GEN_VU} ${GEN_JP} ${PORT_C} android_entry.c)
+add_library(sstheh SHARED ${GEN_EE} ${GEN_VU} ${GEN_JP} ${GEN_MOD} ${PORT_C} android_entry.c)
 set_source_files_properties(${GEN_EE} PROPERTIES COMPILE_OPTIONS "-${EE_OPT};-w;${FAST_OPTS}")
 set_source_files_properties(${GEN_VU} PROPERTIES COMPILE_OPTIONS "-${VU_OPT};-w;${FAST_OPTS}")
 set_source_files_properties(${GEN_JP} PROPERTIES COMPILE_OPTIONS "-O1;-w;${FAST_OPTS}")
+set_source_files_properties(${GEN_MOD} PROPERTIES COMPILE_OPTIONS "-${EE_OPT};-w;${FAST_OPTS}")
 set_source_files_properties(${PORT_C} PROPERTIES COMPILE_OPTIONS "-O2;-Wno-unused-parameter;${FAST_OPTS}")
 # simbolos visiveis (o profiler precisa dos nomes das funcoes) e -Bsymbolic: as chamadas entre funcoes da
 # propria biblioteca continuam diretas, sem passar pela PLT

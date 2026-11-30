@@ -10,16 +10,18 @@
 #include "game.h"
 #include "runtime.h"
 
-extern const FuncEntry eu_functab[], jp_functab[];         /* generated: address -> translated function */
-extern const int eu_functab_count, jp_functab_count;
+extern const FuncEntry eu_functab[], jp_functab[], mod_functab[];         /* generated: address -> translated function */
+extern const int eu_functab_count, jp_functab_count, mod_functab_count;
 extern const FuncEntry *rt_functab;                         /* cpu.c: the one dispatched to */
 extern int rt_functab_count;
 
 static const u32 table[GAME_VERSIONS][GA_COUNT] = {
-#define GAME_EU_VALUE(name, eu, jp) eu,
-#define GAME_JP_VALUE(name, eu, jp) jp,
+#define GAME_EU_VALUE(name, eu, jp, mod) eu,
+#define GAME_JP_VALUE(name, eu, jp, mod) jp,
+#define GAME_MOD_VALUE(name, eu, jp, mod) mod,
     {GAME_ADDRESSES(GAME_EU_VALUE)},
     {GAME_ADDRESSES(GAME_JP_VALUE)},
+    {GAME_ADDRESSES(GAME_MOD_VALUE)},
 };
 
 static const struct {
@@ -28,6 +30,7 @@ static const struct {
 } known[GAME_VERSIONS] = {
     {0x61BAC351F3463E34ull, "Saint Seiya: The Hades (Europe, SLES-54162)"},
     {0x1855DF702BBE6B8Dull, "Saint Seiya: Meiou Hades Juunikyuu-hen (Japan, SLPS-25744)"},
+    {0x0F0F3957C031EF76ull, "Saint Seiya: The Hades (modified ISO: dubbing build, unpacked SLES)"},
 };
 
 u32 game_addr[GA_COUNT];
@@ -48,8 +51,8 @@ int game_select(const void *elf, u32 size) {
     }
     game_version = (GameVersion)v;
     for (int i = 0; i < GA_COUNT; i++) game_addr[i] = table[v][i];
-    rt_functab = v == GAME_JP ? jp_functab : eu_functab;
-    rt_functab_count = v == GAME_JP ? jp_functab_count : eu_functab_count;
+    rt_functab = v == GAME_JP ? jp_functab : v == GAME_MOD ? mod_functab : eu_functab;
+    rt_functab_count = v == GAME_JP ? jp_functab_count : v == GAME_MOD ? mod_functab_count : eu_functab_count;
     rt_log("main", "%s", known[v].name);
     return v;
 }

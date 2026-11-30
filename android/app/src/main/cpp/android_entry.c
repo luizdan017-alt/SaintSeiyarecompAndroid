@@ -295,6 +295,215 @@ static void describe(const char *path) {
     free(b);
 }
 
+/* ---- executavel empacotado (SjCRUNCH v0.3 + LZO1X): vira um ELF comum ----
+ * ISOs modificadas (ex.: dublagem em portugues) trazem o SLES empacotado: o ELF so tem um carregador pequeno
+ * (em 0x1AFFF50) e o jogo inteiro vai comprimido em blocos LZO1X. O motor espera o ELF do jogo (codigo em 0x100000),
+ * entao aqui o executavel e desempacotado para um ELF de um segmento so (a imagem de memoria que o carregador montaria). */
+static int lzo1x_dec(const u8 *src, size_t slen, u8 *dst, size_t dcap, size_t *dlen, size_t *used) {
+    size_t ip = 0, op = 0;
+    unsigned state = 0;
+#define NEED_IN(n)  do { if (ip + (size_t)(n) > slen) return -1; } while (0)
+#define NEED_OUT(n) do { if (op + (size_t)(n) > dcap) return -2; } while (0)
+    NEED_IN(1);
+    if (src[0] >= 18) {
+        size_t n = (size_t)src[0] - 17;
+        ip = 1;
+        NEED_IN(n); NEED_OUT(n);
+        memcpy(dst + op, src + ip, n); ip += n; op += n;
+        state = n >= 4 ? 4 : (unsigned)n;
+    }
+    for (;;) {
+        NEED_IN(1);
+        unsigned inst = src[ip++];
+        size_t len, dist;
+        unsigned ls;
+        if (inst >= 64) {
+            NEED_IN(1);
+            dist = ((inst >> 2) & 7) + ((size_t)src[ip++] << 3) + 1;
+            len = (inst >> 5) + 1;
+            ls = inst & 3;
+        } else if (inst >= 32) {
+            len = inst & 31;
+            if (!len) {
+                for (;;) { NEED_IN(1); if (src[ip]) break; len += 255; ip++; }
+                len += 31 + src[ip++];
+            }
+            len += 2;
+            NEED_IN(2);
+            unsigned d = src[ip] | src[ip + 1] << 8; ip += 2;
+            dist = (d >> 2) + 1; ls = d & 3;
+        } else if (inst >= 16) {
+            len = inst & 7;
+            if (!len) {
+                for (;;) { NEED_IN(1); if (src[ip]) break; len += 255; ip++; }
+                len += 7 + src[ip++];
+            }
+            len += 2;
+            NEED_IN(2);
+            unsigned d = src[ip] | src[ip + 1] << 8; ip += 2;
+            dist = ((size_t)(inst & 8) << 11) + (d >> 2);
+            ls = d & 3;
+            if (!dist) { *dlen = op; *used = ip; return 0; }   /* fim do bloco */
+            dist += 0x4000;
+        } else if (state == 0) {                                /* sequencia de bytes literais */
+            len = inst;
+            if (!len) {
+                for (;;) { NEED_IN(1); if (src[ip]) break; len += 255; ip++; }
+                len += 15 + src[ip++];
+            }
+            len += 3;
+            NEED_IN(len); NEED_OUT(len);
+            memcpy(dst + op, src + ip, len); ip += len; op += len;
+            state = 4;
+            continue;
+        } else if (state < 4) {
+            NEED_IN(1);
+            dist = (inst >> 2) + ((size_t)src[ip++] << 2) + 1;
+            len = 2; ls = inst & 3;
+        } else {
+            NEED_IN(1);
+            dist = (inst >> 2) + ((size_t)src[ip++] << 2) + 2049;
+            len = 3; ls = inst & 3;
+        }
+        if (dist > op) return -3;
+        NEED_OUT(len);
+        for (size_t i = 0; i < len; i++) { dst[op] = dst[op - dist]; op++; }
+        if (ls) { NEED_IN(ls); NEED_OUT(ls); memcpy(dst + op, src + ip, ls); ip += ls; op += ls; }
+        state = ls;
+    }
+#undef NEED_IN
+#undef NEED_OUT
+}
+
+static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
+static void wr16(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
+static void wr32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
+
+/* Se o arquivo e um SLES empacotado, troca-o por um ELF comum e devolve 1; devolve 0 se nao e empacotado (ou -1 se falhou). */
+static int unpack_if_packed(const char *path) {
+    static const char tag[] = "SjCRUNCH v0.3 - By Sjeep";
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    long fsz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    u8 *in = malloc(fsz > 0 ? (size_t)fsz : 1);
+    if (!in || fread(in, 1, (size_t)fsz, f) != (size_t)fsz) { fclose(f); free(in); return -1; }
+    fclose(f);
+    if (fsz < 0x100 || memcmp(in, "\x7f" "ELF", 4)) { free(in); return 0; }
+    /* o carregador tem o texto "SjCRUNCH..." duas vezes; o certo vem depois de 4 palavras:
+     * tamanho comprimido, tamanho descomprimido, endereco de carga, ponto de entrada */
+    long hdr = -1;
+    for (long i = 16; i + 32 + 8 <= fsz; i++) {
+        if (in[i] != 'S' || memcmp(in + i, tag, sizeof tag - 1)) continue;
+        u32 csz = rd32(in + i - 16), usz = rd32(in + i - 12), load = rd32(in + i - 8), entry = rd32(in + i - 4);
+        if (csz && csz < (u32)fsz && usz >= csz && usz <= 0x4000000 && load < 0x2000000 && entry >= load && entry < load + usz) { hdr = i - 16; break; }
+    }
+    if (hdr < 0) { free(in); return 0; }
+    u32 csz = rd32(in + hdr), usz = rd32(in + hdr + 4), load = rd32(in + hdr + 8), entry = rd32(in + hdr + 12);
+    fprintf(stderr, "executavel EMPACOTADO (SjCRUNCH/LZO): comprimido=%u descomprimido=%u carga=%08X entrada=%08X\n", csz, usz, load, entry);
+    u32 eflags = rd32(in + 0x24);
+    u8 *img = malloc(usz);
+    if (!img) { free(in); return -1; }
+    size_t p = (size_t)hdr + 16 + 32, got = 0;
+    int nb = 0;
+    while (got < usz) {
+        if (p + 8 > (size_t)fsz) { fprintf(stderr, "desempacotar: fim do arquivo no bloco %d\n", nb); free(in); free(img); return -1; }
+        u32 bs = rd32(in + p), cs = rd32(in + p + 4);
+        size_t dl = 0, used = 0;
+        if (bs > usz - got || p + 8 + cs > (size_t)fsz || lzo1x_dec(in + p + 8, cs, img + got, bs, &dl, &used) || dl != bs || used != cs) {
+            fprintf(stderr, "desempacotar: bloco %d invalido (saida %u, comprimido %u)\n", nb, bs, cs);
+            free(in); free(img); return -1;
+        }
+        got += bs; p += 8 + cs; nb++;
+    }
+    fprintf(stderr, "desempacotado: %d blocos, %zu bytes\n", nb, got);
+    /* ELF de 1 segmento (RWX) com a imagem inteira, entrada original do jogo */
+    u8 eh[0x80] = {0};
+    memcpy(eh, "\x7f" "ELF\x01\x01\x01", 7);
+    wr16(eh + 16, 2); wr16(eh + 18, 8); wr32(eh + 20, 1); wr32(eh + 24, entry);
+    wr32(eh + 28, 52); wr32(eh + 32, 0); wr32(eh + 36, eflags);
+    wr16(eh + 40, 52); wr16(eh + 42, 32); wr16(eh + 44, 1); wr16(eh + 46, 40); wr16(eh + 48, 0); wr16(eh + 50, 0);
+    wr32(eh + 52, 1); wr32(eh + 56, 0x80); wr32(eh + 60, load); wr32(eh + 64, load);
+    wr32(eh + 68, usz); wr32(eh + 72, usz); wr32(eh + 76, 7); wr32(eh + 80, 16);
+    char tmp[1300];
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *o = fopen(tmp, "wb");
+    int ok = o && fwrite(eh, 1, 0x80, o) == 0x80 && fwrite(img, 1, usz, o) == usz;
+    if (o) ok = (fclose(o) == 0) && ok;
+    free(in); free(img);
+    if (!ok || rename(tmp, path)) { fprintf(stderr, "desempacotar: nao consegui gravar %s\n", path); remove(tmp); return -1; }
+    return 1;
+}
+
+/* ---- diagnostico de queda: se o jogo sair sozinho, o motivo aparece no sstheh.log ---- */
+#include <signal.h>
+#include <dlfcn.h>
+#include <unwind.h>
+#include <stdint.h>
+
+static struct sigaction crash_old[32];
+
+static _Unwind_Reason_Code crash_bt(struct _Unwind_Context *ctx, void *arg) {
+    int *n = arg;
+    uintptr_t pc = (uintptr_t)_Unwind_GetIP(ctx);
+    if (pc && *n < 24) {
+        Dl_info di;
+        char ln[320];
+        int k;
+        if (dladdr((void *)pc, &di) && di.dli_fname)
+            k = snprintf(ln, sizeof ln, "  #%d pc %p  %s (%s+%lu)\n", *n, (void *)pc, di.dli_fname,
+                         di.dli_sname ? di.dli_sname : "?", di.dli_sname ? (unsigned long)(pc - (uintptr_t)di.dli_saddr) : 0ul);
+        else
+            k = snprintf(ln, sizeof ln, "  #%d pc %p\n", *n, (void *)pc);
+        if (k > 0) { ssize_t w = write(2, ln, (size_t)k); (void)w; }
+        (*n)++;
+    }
+    return _URC_NO_REASON;
+}
+
+static void crash_handler(int sig, siginfo_t *si, void *uc) {
+    char b[200];
+    int k = snprintf(b, sizeof b, "[QUEDA] sinal %d (codigo %d) no endereco %p\n", sig, si ? si->si_code : 0, si ? si->si_addr : NULL);
+    if (k > 0) { ssize_t w = write(2, b, (size_t)k); (void)w; }
+    int n = 0;
+    _Unwind_Backtrace(crash_bt, &n);
+    struct sigaction *o = &crash_old[sig & 31];       /* quem tratava antes (o Android/ART): continua tratando */
+    if ((o->sa_flags & SA_SIGINFO) && o->sa_sigaction) o->sa_sigaction(sig, si, uc);
+    else if (!(o->sa_flags & SA_SIGINFO) && o->sa_handler != SIG_DFL && o->sa_handler != SIG_IGN) o->sa_handler(sig);
+    else { signal(sig, SIG_DFL); if (sig == SIGABRT) raise(sig); }
+}
+
+static void install_crash_log(void) {
+    static const int sigs[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP};
+    for (size_t i = 0; i < sizeof sigs / sizeof *sigs; i++) {
+        struct sigaction sa;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_sigaction = crash_handler;
+        sa.sa_flags = SA_SIGINFO;
+        sigemptyset(&sa.sa_mask);
+        sigaction(sigs[i], &sa, &crash_old[sigs[i] & 31]);
+    }
+}
+
+static void exit_note(void) { fprintf(stderr, "[SAIDA] o programa chamou exit()/retornou: fim normal do processo do jogo\n"); }
+
+/* ---- hash do executavel (para saber qual versao do jogo e) ---- */
+#define FNV_EU 0x61BAC351F3463E34ull    /* SLES-54162 (Europa), SLES_541.62 original */
+#define FNV_JP 0x1855DF702BBE6B8Dull    /* SLPS-25744 (Japao), SLPS_257.44 original */
+#define FNV_MOD 0x0F0F3957C031EF76ull   /* SLES_541.62 da ISO modificada (dublagem), depois de desempacotado */
+static unsigned long long file_fnv(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    unsigned long long h = 0xCBF29CE484222325ull;
+    static u8 buf[1 << 16];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0)
+        for (size_t i = 0; i < n; i++) h = (h ^ buf[i]) * 0x100000001B3ull;
+    fclose(f);
+    return h;
+}
+
 __attribute__((visibility("default"))) int SDL_main(int argc, char **argv) {
     (void)argc; (void)argv;
     const char *files = getenv("SS_FILES"), *iso = getenv("SS_ISO");
@@ -305,6 +514,8 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv) {
     if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
+    install_crash_log();                  /* queda do motor: sinal, endereco e pilha no sstheh.log */
+    atexit(exit_note);
     android_pin_thread(pthread_self(), "main");
     if (chdir(files)) fprintf(stderr, "chdir(%s) falhou\n", files);
     mkdir("data", 0755);
@@ -318,10 +529,24 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv) {
     char exe[1200];
     snprintf(exe, sizeof exe, "%s/disc/%s", files, boot);
     if (extract(boot, exe)) return 1;
+    int packed = unpack_if_packed(exe);      /* SLES empacotado (SjCRUNCH/LZO): vira um ELF comum, so para conferir */
+    if (packed < 0) { fprintf(stderr, "nao consegui desempacotar o executavel\n"); return 1; }
+    if (packed > 0) fprintf(stderr, "o executavel estava empacotado: desempacotado\n");
     describe(exe);
+    unsigned long long fh = file_fnv(exe);
+    const char *am = getenv("SSTHEH_ACCEPT_MOD");
+    if (fh != FNV_EU && fh != FNV_JP && fh != FNV_MOD && !(am && *am && strcmp(am, "0"))) {
+        fprintf(stderr,
+                "ERRO: o executavel (fnv %016llX) nao e o SLES_541.62 (EU), o SLPS_257.44 (JP) nem o da ISO modificada conhecida.\n"
+                "Ele e outra versao do jogo (codigo e dados em enderecos diferentes), que o port nao traduziu.\n"
+                "\n", fh);
+        return 1;
+    }
     char *args[] = {"sstheh", "--iso", (char *)iso, exe, NULL};
     ALOG("iniciando o motor");
-    return ss_main(4, args);
+    int rc = ss_main(4, args);
+    fprintf(stderr, "[FIM] ss_main retornou %d\n", rc);
+    return rc;
 }
 
 /* ---- controle na tela (TouchOverlay.kt -> NativePad): botoes do PS2 e analogico esquerdo ---- */

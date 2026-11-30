@@ -66,6 +66,19 @@ nas colunas nao apareciam; com ela ligada apareciam.
 `port/hle/game.c`: com `SSTHEH_ACCEPT_MOD=1` (opcao do app) um executavel diferente do original e aceito e roda com o codigo
 recompilado da versao EU (`=jp` para a JP). Experimental: depende de o hack ter mudado so dados, nao codigo.
 
+## ISO modificada (dublagem): terceira versao suportada
+O SLES_541.62 dessas ISOs vem empacotado (carregador em 0x1AFFF50, "SjCRUNCH v0.3 - By Sjeep", LZO1X em 16 blocos de 256 KB; imagem
+de 4.192.448 bytes carregada em 0xFFF40, entrada 0x100008; o menu PAL/NTSC da tela de inicio e do carregador, que o port nao executa).
+`unpack_if_packed` (android_entry.c) o transforma num ELF comum. Desempacotado, ele e um build diferente do EU (as funcoes do jogo andam
+de -416 a -5248 bytes e os dados mudam de lugar), entao tem codigo traduzido proprio: `generated-mod/recomp` (MOD_F_XXXXXXXX, tabela
+mod_functab), gerado com `tools/mod/` a partir do proprio SLES, e os enderecos de game.h/hle.txt dele (`config/mod/hle.txt`, terceira
+coluna do game.h, patch 19 do patch_port.py). Os itens sem par seguro (faixa e contador do Big Bang, fechamento da selecao de
+personagens, verificacao de revival) ficam desligados (valor 0). O fnv do executavel desempacotado (0F0F3957C031EF76) escolhe esta versao.
+
+## Diagnostico de queda
+`android_entry.c` instala `install_crash_log()`: se o motor receber SIGSEGV/SIGBUS/SIGILL/SIGFPE/SIGABRT, o sstheh.log ganha uma linha
+`[QUEDA]` com o sinal, o endereco e a pilha de chamadas. `[FIM] ss_main retornou N` e `[SAIDA]` mostram uma saida normal.
+
 ## Trocar musicas
 (A tela de troca de musicas e o codificador ADX ficaram de fora desta versao.)
 `port/hle/cdvd.c`: lista as entradas ADX lidas (afs_adx.txt) e serve `music/<entrada>.adx` no lugar da entrada original.

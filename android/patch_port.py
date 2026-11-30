@@ -647,3 +647,81 @@ patch("port/hle/game.c",
 patch("port/hle/game.c",
       '#include "game.h"\n#include "runtime.h"\n',
       '#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include "game.h"\n#include "runtime.h"\n')
+
+# 19) terceira versao do jogo: o executavel da ISO modificada (dublagem), ja desempacotado pelo app. Seu codigo traduzido esta em
+#     generated-mod/recomp (funcoes MOD_F_..., tabela mod_functab) e seus enderecos sao a terceira coluna do game.h.
+MOD_COLUMN = {
+    "FN_ALLOC": "0x00100670u",
+    "FN_SIGNAL_SEMA": "0x0010FA80u",
+    "FN_PAD_MANAGER": "0x00138DE0u",
+    "FN_SCENE_END": "0x00139AC0u",
+    "FN_PAD_PRESSED": "0x0013E100u",
+    "FN_IN_DRAW_LIST": "0x00141A90u",
+    "FN_MODEL_ATTACH": "0x0014EC90u",
+    "FN_RAND": "0x001943E0u",
+    "FN_NODE_UPDATE": "0x002A1AB0u",
+    "FN_ELEMENT_ATTACH": "0x0030C4C0u",
+    "FN_CAROUSEL_AT": "0x0031DB50u",
+    "FN_CAROUSEL_NEXT": "0x0031DC30u",
+    "RA_BB_EVENTS_LO": "0x00000000u",
+    "RA_BB_EVENTS_HI": "0x00000000u",
+    "RA_BB_COUNTER": "0x00000000u",
+    "RA_MODE_MENU_TEXTS": "0x0017E690u",
+    "RA_MODE_MENU_CURSOR": "0x0017E6A0u",
+    "RA_MODE_MENU_CHOSEN": "0x0017E2D0u",
+    "RA_CSEL_MALLOC": "0x0017B2C0u",
+    "RA_CSEL_NEW_ARRAY": "0x0017B2E8u",
+    "RA_CSEL_CLOSING": "0x00000000u",
+    "D_APP": "0x004FF820u",
+    "D_FRAME": "0x004FF984u",
+    "D_VIDEO_MODE": "0x004FF9ACu",
+    "D_MOVIE_NAMES": "0x004FF440u",
+    "D_CHARS0": "0x00418540u",
+    "D_CHARS1": "0x00419D40u",
+    "D_UNLOCKS": "0x005393B0u",
+    "D_MC2_REQUEST": "0x0050B540u",
+    "D_MC2_SEMA": "0x0051D904u",
+    "D_VU1_MICROCODE": "0x003C6A80u",
+    "VT_PLAYER_CTL": "0x004DCE60u",
+    "VT_COM_CTL": "0x004DDA30u",
+    "COM_DECISION": "0x158u",
+    "COM_DECISION_ARGS": "0x164u",
+}
+def add_mod_column():
+    import re
+    path = "port/hle/game.h"
+    s = open(path, encoding="utf-8").read()
+    if "GAME_MOD" in s:
+        print("ja aplicado:", path); return
+    s = s.replace("typedef enum { GAME_EU, GAME_JP, GAME_VERSIONS } GameVersion;", "typedef enum { GAME_EU, GAME_JP, GAME_MOD, GAME_VERSIONS } GameVersion;")
+    n = 0
+    def col(m):
+        nonlocal n
+        n += 1
+        return m.group(0)[:-1] + ", " + MOD_COLUMN[m.group(1)] + ")"
+    s = re.sub(r"X\((\w+),\s+0x[0-9A-Fa-f]+u,\s+0x[0-9A-Fa-f]+u\)", col, s)
+    if n != len(MOD_COLUMN): sys.exit(f"ERRO: game.h tem {n} linhas de endereco, esperava {len(MOD_COLUMN)}")
+    if s.count("#define GAME_INDEX(name, eu, jp) GA_##name,") != 1: sys.exit("ERRO: GAME_INDEX nao encontrado em game.h")
+    s = s.replace("#define GAME_INDEX(name, eu, jp) GA_##name,", "#define GAME_INDEX(name, eu, jp, mod) GA_##name,")
+    open(path, "w", encoding="utf-8").write(s)
+    print("aplicado:", path)
+add_mod_column()
+patch("port/hle/game.c",
+      "extern const FuncEntry eu_functab[], jp_functab[];",
+      "extern const FuncEntry eu_functab[], jp_functab[], mod_functab[];")
+patch("port/hle/game.c",
+      "extern const int eu_functab_count, jp_functab_count;",
+      "extern const int eu_functab_count, jp_functab_count, mod_functab_count;")
+patch("port/hle/game.c",
+      "#define GAME_EU_VALUE(name, eu, jp) eu,\n#define GAME_JP_VALUE(name, eu, jp) jp,\n    {GAME_ADDRESSES(GAME_EU_VALUE)},\n    {GAME_ADDRESSES(GAME_JP_VALUE)},\n",
+      "#define GAME_EU_VALUE(name, eu, jp, mod) eu,\n#define GAME_JP_VALUE(name, eu, jp, mod) jp,\n#define GAME_MOD_VALUE(name, eu, jp, mod) mod,\n"
+      "    {GAME_ADDRESSES(GAME_EU_VALUE)},\n    {GAME_ADDRESSES(GAME_JP_VALUE)},\n    {GAME_ADDRESSES(GAME_MOD_VALUE)},\n")
+patch("port/hle/game.c",
+      '    {0x1855DF702BBE6B8Dull, "Saint Seiya: Meiou Hades Juunikyuu-hen (Japan, SLPS-25744)"},\n};',
+      '    {0x1855DF702BBE6B8Dull, "Saint Seiya: Meiou Hades Juunikyuu-hen (Japan, SLPS-25744)"},\n'
+      '    {0x0F0F3957C031EF76ull, "Saint Seiya: The Hades (modified ISO: dubbing build, unpacked SLES)"},\n};')
+patch("port/hle/game.c",
+      "    rt_functab = v == GAME_JP ? jp_functab : eu_functab;\n    rt_functab_count = v == GAME_JP ? jp_functab_count : eu_functab_count;\n",
+      "    rt_functab = v == GAME_JP ? jp_functab : v == GAME_MOD ? mod_functab : eu_functab;\n"
+      "    rt_functab_count = v == GAME_JP ? jp_functab_count : v == GAME_MOD ? mod_functab_count : eu_functab_count;\n")
+

@@ -20,53 +20,53 @@
 
 #include "r5900.h"
 
-typedef enum { GAME_EU, GAME_JP, GAME_VERSIONS } GameVersion;
+typedef enum { GAME_EU, GAME_JP, GAME_MOD, GAME_VERSIONS } GameVersion;
 
 /*            name                  Europe       Japan */
 #define GAME_ADDRESSES(X) \
     /* ---- functions */ \
-    X(FN_ALLOC,             0x00100670u, 0x00100670u) /* the game's allocator: small blocks (size) -> p */ \
-    X(FN_SIGNAL_SEMA,       0x0010F680u, 0x0010F680u) /* the kernel's SignalSema (sema id) */ \
-    X(FN_PAD_MANAGER,       0x00138DE0u, 0x00138DE0u) /* -> the pad manager (one player's pad every PAD_PORT_STRIDE bytes) */ \
-    X(FN_SCENE_END,         0x00139AB0u, 0x00139AB0u) /* the current scene asks to end */ \
-    X(FN_PAD_PRESSED,       0x0013E020u, 0x0013E200u) /* the pad's buttons pressed this frame */ \
-    X(FN_IN_DRAW_LIST,      0x001419B0u, 0x00141B90u) /* (element) -> 1 when in a scene's draw list */ \
-    X(FN_MODEL_ATTACH,      0x0014EE30u, 0x0014F730u) /* (model): a model made ready to draw */ \
-    X(FN_RAND,              0x00194460u, 0x001953A0u) /* -> a random number */ \
-    X(FN_NODE_UPDATE,       0x002A1E20u, 0x002A4D70u) /* (node): a scene node's matrix made again after its place changed */ \
-    X(FN_ELEMENT_ATTACH,    0x0030D620u, 0x00312520u) /* (element): an element tied to its model */ \
-    X(FN_CAROUSEL_AT,       0x0031EFD0u, 0x00323DA0u) /* (list, offset) -> the item that far from the cursor */ \
-    X(FN_CAROUSEL_NEXT,     0x0031F0B0u, 0x00323E80u) /* (list, item) -> the next item */ \
+    X(FN_ALLOC,             0x00100670u, 0x00100670u, 0x00100670u) /* the game's allocator: small blocks (size) -> p */ \
+    X(FN_SIGNAL_SEMA,       0x0010F680u, 0x0010F680u, 0x0010FA80u) /* the kernel's SignalSema (sema id) */ \
+    X(FN_PAD_MANAGER,       0x00138DE0u, 0x00138DE0u, 0x00138DE0u) /* -> the pad manager (one player's pad every PAD_PORT_STRIDE bytes) */ \
+    X(FN_SCENE_END,         0x00139AB0u, 0x00139AB0u, 0x00139AC0u) /* the current scene asks to end */ \
+    X(FN_PAD_PRESSED,       0x0013E020u, 0x0013E200u, 0x0013E100u) /* the pad's buttons pressed this frame */ \
+    X(FN_IN_DRAW_LIST,      0x001419B0u, 0x00141B90u, 0x00141A90u) /* (element) -> 1 when in a scene's draw list */ \
+    X(FN_MODEL_ATTACH,      0x0014EE30u, 0x0014F730u, 0x0014EC90u) /* (model): a model made ready to draw */ \
+    X(FN_RAND,              0x00194460u, 0x001953A0u, 0x001943E0u) /* -> a random number */ \
+    X(FN_NODE_UPDATE,       0x002A1E20u, 0x002A4D70u, 0x002A1AB0u) /* (node): a scene node's matrix made again after its place changed */ \
+    X(FN_ELEMENT_ATTACH,    0x0030D620u, 0x00312520u, 0x0030C4C0u) /* (element): an element tied to its model */ \
+    X(FN_CAROUSEL_AT,       0x0031EFD0u, 0x00323DA0u, 0x0031DB50u) /* (list, offset) -> the item that far from the cursor */ \
+    X(FN_CAROUSEL_NEXT,     0x0031F0B0u, 0x00323E80u, 0x0031DC30u) /* (list, item) -> the next item */ \
     /* ---- return addresses (the call sites a hook acts for) */ \
-    X(RA_BB_EVENTS_LO,      0x001B9F00u, 0x001BB200u) /* the Big Bang events' code, from here ... */ \
-    X(RA_BB_EVENTS_HI,      0x001C0400u, 0x001C1AD0u) /* ... to here */ \
-    X(RA_BB_COUNTER,        0x001BC2C4u, 0x001BD65Cu) /* the Big Bang Counter's timing press (the defender's query) */ \
-    X(RA_MODE_MENU_TEXTS,   0x0017E710u, 0x0017F650u) /* the character select's mode menu: its texts made */ \
-    X(RA_MODE_MENU_CURSOR,  0x0017E720u, 0x0017F660u) /* ... its first cursor set */ \
-    X(RA_MODE_MENU_CHOSEN,  0x0017E350u, 0x0017F290u) /* ... its owner told the item chosen */ \
-    X(RA_CSEL_MALLOC,       0x0017B1D0u, 0x0017C0C0u) /* character select: the elements' block allocated */ \
-    X(RA_CSEL_NEW_ARRAY,    0x0017B1F8u, 0x0017C0E8u) /* ... and constructed (new[]) */ \
-    X(RA_CSEL_CLOSING,      0x00177318u, 0x00178178u) /* ... the screen closing (top border taken out of the draw lists) */ \
+    X(RA_BB_EVENTS_LO,      0x001B9F00u, 0x001BB200u, 0x00000000u) /* the Big Bang events' code, from here ... */ \
+    X(RA_BB_EVENTS_HI,      0x001C0400u, 0x001C1AD0u, 0x00000000u) /* ... to here */ \
+    X(RA_BB_COUNTER,        0x001BC2C4u, 0x001BD65Cu, 0x00000000u) /* the Big Bang Counter's timing press (the defender's query) */ \
+    X(RA_MODE_MENU_TEXTS,   0x0017E710u, 0x0017F650u, 0x0017E690u) /* the character select's mode menu: its texts made */ \
+    X(RA_MODE_MENU_CURSOR,  0x0017E720u, 0x0017F660u, 0x0017E6A0u) /* ... its first cursor set */ \
+    X(RA_MODE_MENU_CHOSEN,  0x0017E350u, 0x0017F290u, 0x0017E2D0u) /* ... its owner told the item chosen */ \
+    X(RA_CSEL_MALLOC,       0x0017B1D0u, 0x0017C0C0u, 0x0017B2C0u) /* character select: the elements' block allocated */ \
+    X(RA_CSEL_NEW_ARRAY,    0x0017B1F8u, 0x0017C0E8u, 0x0017B2E8u) /* ... and constructed (new[]) */ \
+    X(RA_CSEL_CLOSING,      0x00177318u, 0x00178178u, 0x00000000u) /* ... the screen closing (top border taken out of the draw lists) */ \
     /* ---- variables and tables */ \
-    X(D_APP,                0x005000A0u, 0x00506F20u) /* -> the application object (+0x20: wait one more vertical blank) */ \
-    X(D_FRAME,              0x00500204u, 0x00507084u) /* -> the frame object (+0x178: Timer 0 when the frame started) */ \
-    X(D_VIDEO_MODE,         0x0050022Cu, 0x005070ACu) /* 1 NTSC (60 Hz), 2 PAL (50 Hz) */ \
-    X(D_MOVIE_NAMES,        0x004FFCD0u, 0x00506AD8u) /* the video scene's file names, by index */ \
-    X(D_CHARS0,             0x00418A40u, 0x0041F440u) /* character -> glyph table ({code, glyph} pairs, sorted by code) */ \
-    X(D_CHARS1,             0x0041A240u, 0x00420CC0u) /* ... the 161 glyphs after them */ \
-    X(D_UNLOCKS,            0x00539C30u, 0x00540AB0u) /* the unlock table: a byte per item, bit 0 = unlocked */ \
-    X(D_MC2_REQUEST,        0x0050BDC0u, 0x00512C40u) /* libmc2's current request (+4 command, +0xC.. arguments, +0x41C name) */ \
-    X(D_MC2_SEMA,           0x0051E184u, 0x00525004u) /* the libmc2 worker's semaphore */ \
-    X(D_VU1_MICROCODE,      0x003C6F80u, 0x003CD700u) /* the VU1 programs: DMA packets of MPGs (port/gs/vu_jit.c) */ \
+    X(D_APP,                0x005000A0u, 0x00506F20u, 0x004FF820u) /* -> the application object (+0x20: wait one more vertical blank) */ \
+    X(D_FRAME,              0x00500204u, 0x00507084u, 0x004FF984u) /* -> the frame object (+0x178: Timer 0 when the frame started) */ \
+    X(D_VIDEO_MODE,         0x0050022Cu, 0x005070ACu, 0x004FF9ACu) /* 1 NTSC (60 Hz), 2 PAL (50 Hz) */ \
+    X(D_MOVIE_NAMES,        0x004FFCD0u, 0x00506AD8u, 0x004FF440u) /* the video scene's file names, by index */ \
+    X(D_CHARS0,             0x00418A40u, 0x0041F440u, 0x00418540u) /* character -> glyph table ({code, glyph} pairs, sorted by code) */ \
+    X(D_CHARS1,             0x0041A240u, 0x00420CC0u, 0x00419D40u) /* ... the 161 glyphs after them */ \
+    X(D_UNLOCKS,            0x00539C30u, 0x00540AB0u, 0x005393B0u) /* the unlock table: a byte per item, bit 0 = unlocked */ \
+    X(D_MC2_REQUEST,        0x0050BDC0u, 0x00512C40u, 0x0050B540u) /* libmc2's current request (+4 command, +0xC.. arguments, +0x41C name) */ \
+    X(D_MC2_SEMA,           0x0051E184u, 0x00525004u, 0x0051D904u) /* the libmc2 worker's semaphore */ \
+    X(D_VU1_MICROCODE,      0x003C6F80u, 0x003CD700u, 0x003C6A80u) /* the VU1 programs: DMA packets of MPGs (port/gs/vu_jit.c) */ \
     /* ---- method tables */ \
-    X(VT_PLAYER_CTL,        0x004DD500u, 0x004E3F30u) /* a player's controller (reads a pad) */ \
-    X(VT_COM_CTL,           0x004DE0D0u, 0x004E4B00u) /* the computer's controller */ \
+    X(VT_PLAYER_CTL,        0x004DD500u, 0x004E3F30u, 0x004DCE60u) /* a player's controller (reads a pad) */ \
+    X(VT_COM_CTL,           0x004DE0D0u, 0x004E4B00u, 0x004DDA30u) /* the computer's controller */ \
     /* ---- offsets that differ between the releases */ \
-    X(COM_DECISION,         0x158u,      0x160u)      /* computer controller: its decision (u16, 0 = nothing), */ \
-    X(COM_DECISION_ARGS,    0x164u,      0x16Cu)      /* ... with three bytes (the Japanese controller is 8 bytes longer) */
+    X(COM_DECISION,         0x158u,      0x160u, 0x158u)      /* computer controller: its decision (u16, 0 = nothing), */ \
+    X(COM_DECISION_ARGS,    0x164u,      0x16Cu, 0x164u)      /* ... with three bytes (the Japanese controller is 8 bytes longer) */
 
 enum {
-#define GAME_INDEX(name, eu, jp) GA_##name,
+#define GAME_INDEX(name, eu, jp, mod) GA_##name,
     GAME_ADDRESSES(GAME_INDEX)
 #undef GAME_INDEX
     GA_COUNT
