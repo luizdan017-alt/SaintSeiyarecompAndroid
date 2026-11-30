@@ -66,14 +66,6 @@ nas colunas nao apareciam; com ela ligada apareciam.
 `port/hle/game.c`: com `SSTHEH_ACCEPT_MOD=1` (opcao do app) um executavel diferente do original e aceito e roda com o codigo
 recompilado da versao EU (`=jp` para a JP). Experimental: depende de o hack ter mudado so dados, nao codigo.
 
-## SLES empacotado (ISO modificada)
-O SLES_541.62 de ISOs modificadas (dublagem) nao e o ELF do jogo: e um carregador (em 0x1AFFF50, texto "SjCRUNCH v0.3 - By Sjeep", lzo_init)
-com o jogo inteiro comprimido em blocos LZO1X (cada bloco: tamanho de saida, tamanho comprimido, dados; 16 blocos, 4.192.448 bytes).
-A imagem descomprimida carrega em 0xFFF40 e executa a partir de 0x100008. `android_entry.c` (`unpack_if_packed`) detecta isso,
-descomprime e regrava `disc/<SLES>` como um ELF comum de um segmento. Depois liga `SSTHEH_ACCEPT_MOD=1` sozinho. Se o SLES
-nao for empacotado (ISO original), nada muda. O codigo recompilado continua sendo o da versao EU: se o hack alterou
-INSTRUCOES (nao so dados/texto), o recompilador precisa rodar de novo sobre o ELF desempacotado.
-
 ## Trocar musicas
 (A tela de troca de musicas e o codificador ADX ficaram de fora desta versao.)
 `port/hle/cdvd.c`: lista as entradas ADX lidas (afs_adx.txt) e serve `music/<entrada>.adx` no lugar da entrada original.
