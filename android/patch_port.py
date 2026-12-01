@@ -652,8 +652,8 @@ patch("port/hle/game.c",
 #     generated-mod/recomp (funcoes MOD_F_..., tabela mod_functab) e seus enderecos sao a terceira coluna do game.h.
 MOD_COLUMN = {
     "FN_ALLOC": "0x00100670u",
-    "FN_SIGNAL_SEMA": "0x0010FA80u",
-    "FN_PAD_MANAGER": "0x00138DE0u",
+    "FN_SIGNAL_SEMA": "0x0010F680u",
+    "FN_PAD_MANAGER": "0x00138DF0u",
     "FN_SCENE_END": "0x00139AC0u",
     "FN_PAD_PRESSED": "0x0013E100u",
     "FN_IN_DRAW_LIST": "0x00141A90u",
