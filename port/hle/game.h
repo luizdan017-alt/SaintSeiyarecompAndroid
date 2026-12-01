@@ -26,8 +26,8 @@ typedef enum { GAME_EU, GAME_JP, GAME_MOD, GAME_VERSIONS } GameVersion;
 #define GAME_ADDRESSES(X) \
     /* ---- functions */ \
     X(FN_ALLOC,             0x00100670u, 0x00100670u, 0x00100670u) /* the game's allocator: small blocks (size) -> p */ \
-    X(FN_SIGNAL_SEMA,       0x0010F680u, 0x0010F680u, 0x0010FA80u) /* the kernel's SignalSema (sema id) */ \
-    X(FN_PAD_MANAGER,       0x00138DE0u, 0x00138DE0u, 0x00138DE0u) /* -> the pad manager (one player's pad every PAD_PORT_STRIDE bytes) */ \
+    X(FN_SIGNAL_SEMA,       0x0010F680u, 0x0010F680u, 0x0010F680u) /* the kernel's SignalSema (sema id) */ \
+    X(FN_PAD_MANAGER,       0x00138DE0u, 0x00138DE0u, 0x00138DF0u) /* -> the pad manager (one player's pad every PAD_PORT_STRIDE bytes) */ \
     X(FN_SCENE_END,         0x00139AB0u, 0x00139AB0u, 0x00139AC0u) /* the current scene asks to end */ \
     X(FN_PAD_PRESSED,       0x0013E020u, 0x0013E200u, 0x0013E100u) /* the pad's buttons pressed this frame */ \
     X(FN_IN_DRAW_LIST,      0x001419B0u, 0x00141B90u, 0x00141A90u) /* (element) -> 1 when in a scene's draw list */ \

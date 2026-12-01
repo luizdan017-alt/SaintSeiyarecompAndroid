@@ -687,25 +687,32 @@ MOD_COLUMN = {
     "COM_DECISION": "0x158u",
     "COM_DECISION_ARGS": "0x164u",
 }
-def add_mod_column():
+def set_mod_column():
+    """Escreve a terceira coluna (MOD) do game.h com os valores de MOD_COLUMN. Roda sempre (nao pula quando o game.h ja tem a coluna),
+    para que um valor corrigido aqui chegue ao repositorio. Cada valor foi conferido contra o executavel da ISO modificada desempacotado."""
     import re
     path = "port/hle/game.h"
     s = open(path, encoding="utf-8").read()
-    if "GAME_MOD" in s:
-        print("ja aplicado:", path); return
     s = s.replace("typedef enum { GAME_EU, GAME_JP, GAME_VERSIONS } GameVersion;", "typedef enum { GAME_EU, GAME_JP, GAME_MOD, GAME_VERSIONS } GameVersion;")
-    n = 0
+    pat = re.compile(r"(X\((\w+),\s+0x[0-9A-Fa-f]+u,\s+0x[0-9A-Fa-f]+u)(?:,\s+(0x[0-9A-Fa-f]+u))?\)")
+    seen = []
     def col(m):
-        nonlocal n
-        n += 1
-        return m.group(0)[:-1] + ", " + MOD_COLUMN[m.group(1)] + ")"
-    s = re.sub(r"X\((\w+),\s+0x[0-9A-Fa-f]+u,\s+0x[0-9A-Fa-f]+u\)", col, s)
-    if n != len(MOD_COLUMN): sys.exit(f"ERRO: game.h tem {n} linhas de endereco, esperava {len(MOD_COLUMN)}")
-    if s.count("#define GAME_INDEX(name, eu, jp) GA_##name,") != 1: sys.exit("ERRO: GAME_INDEX nao encontrado em game.h")
-    s = s.replace("#define GAME_INDEX(name, eu, jp) GA_##name,", "#define GAME_INDEX(name, eu, jp, mod) GA_##name,")
+        name = m.group(2)
+        if name not in MOD_COLUMN: sys.exit(f"ERRO: {name} do game.h nao esta em MOD_COLUMN")
+        seen.append(name)
+        if m.group(3) and m.group(3).lower() != MOD_COLUMN[name].lower():
+            print(f"corrigido: {name} {m.group(3)} -> {MOD_COLUMN[name]}")
+        return m.group(1) + ", " + MOD_COLUMN[name] + ")"
+    s = pat.sub(col, s)
+    if sorted(seen) != sorted(MOD_COLUMN): sys.exit(f"ERRO: game.h tem {len(seen)} linhas de endereco, esperava {len(MOD_COLUMN)}")
+    if "#define GAME_INDEX(name, eu, jp, mod) GA_##name," not in s:
+        if s.count("#define GAME_INDEX(name, eu, jp) GA_##name,") != 1: sys.exit("ERRO: GAME_INDEX nao encontrado em game.h")
+        s = s.replace("#define GAME_INDEX(name, eu, jp) GA_##name,", "#define GAME_INDEX(name, eu, jp, mod) GA_##name,")
+    if s == open(path, encoding="utf-8").read():
+        print("ja aplicado:", path); return
     open(path, "w", encoding="utf-8").write(s)
     print("aplicado:", path)
-add_mod_column()
+set_mod_column()
 patch("port/hle/game.c",
       "extern const FuncEntry eu_functab[], jp_functab[];",
       "extern const FuncEntry eu_functab[], jp_functab[], mod_functab[];")
