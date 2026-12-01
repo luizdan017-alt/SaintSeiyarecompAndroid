@@ -687,32 +687,31 @@ MOD_COLUMN = {
     "COM_DECISION": "0x158u",
     "COM_DECISION_ARGS": "0x164u",
 }
-def set_mod_column():
-    """Escreve a terceira coluna (MOD) do game.h com os valores de MOD_COLUMN. Roda sempre (nao pula quando o game.h ja tem a coluna),
-    para que um valor corrigido aqui chegue ao repositorio. Cada valor foi conferido contra o executavel da ISO modificada desempacotado."""
-    import re
+import re
+def add_mod_column():
     path = "port/hle/game.h"
     s = open(path, encoding="utf-8").read()
-    s = s.replace("typedef enum { GAME_EU, GAME_JP, GAME_VERSIONS } GameVersion;", "typedef enum { GAME_EU, GAME_JP, GAME_MOD, GAME_VERSIONS } GameVersion;")
-    pat = re.compile(r"(X\((\w+),\s+0x[0-9A-Fa-f]+u,\s+0x[0-9A-Fa-f]+u)(?:,\s+(0x[0-9A-Fa-f]+u))?\)")
-    seen = []
-    def col(m):
-        name = m.group(2)
-        if name not in MOD_COLUMN: sys.exit(f"ERRO: {name} do game.h nao esta em MOD_COLUMN")
-        seen.append(name)
-        if m.group(3) and m.group(3).lower() != MOD_COLUMN[name].lower():
-            print(f"corrigido: {name} {m.group(3)} -> {MOD_COLUMN[name]}")
-        return m.group(1) + ", " + MOD_COLUMN[name] + ")"
-    s = pat.sub(col, s)
-    if sorted(seen) != sorted(MOD_COLUMN): sys.exit(f"ERRO: game.h tem {len(seen)} linhas de endereco, esperava {len(MOD_COLUMN)}")
-    if "#define GAME_INDEX(name, eu, jp, mod) GA_##name," not in s:
+    n = 0
+    if "GAME_MOD" in s:
+        # o workflow grava os ajustes na branch: numa execucao seguinte o game.h ja tem a coluna do mod; so atualiza os valores
+        def upd(m):
+            nonlocal n
+            n += 1
+            return m.group(1) + MOD_COLUMN[m.group(2)] + ")"
+        s = re.sub(r"(X\((\w+),\s+0x[0-9A-Fa-f]+u,\s+0x[0-9A-Fa-f]+u,\s+)0x[0-9A-Fa-f]+u\)", upd, s)
+    else:
+        s = s.replace("typedef enum { GAME_EU, GAME_JP, GAME_VERSIONS } GameVersion;", "typedef enum { GAME_EU, GAME_JP, GAME_MOD, GAME_VERSIONS } GameVersion;")
+        def col(m):
+            nonlocal n
+            n += 1
+            return m.group(0)[:-1] + ", " + MOD_COLUMN[m.group(1)] + ")"
+        s = re.sub(r"X\((\w+),\s+0x[0-9A-Fa-f]+u,\s+0x[0-9A-Fa-f]+u\)", col, s)
         if s.count("#define GAME_INDEX(name, eu, jp) GA_##name,") != 1: sys.exit("ERRO: GAME_INDEX nao encontrado em game.h")
         s = s.replace("#define GAME_INDEX(name, eu, jp) GA_##name,", "#define GAME_INDEX(name, eu, jp, mod) GA_##name,")
-    if s == open(path, encoding="utf-8").read():
-        print("ja aplicado:", path); return
+    if n != len(MOD_COLUMN): sys.exit(f"ERRO: game.h tem {n} linhas de endereco, esperava {len(MOD_COLUMN)}")
     open(path, "w", encoding="utf-8").write(s)
     print("aplicado:", path)
-set_mod_column()
+add_mod_column()
 patch("port/hle/game.c",
       "extern const FuncEntry eu_functab[], jp_functab[];",
       "extern const FuncEntry eu_functab[], jp_functab[], mod_functab[];")
@@ -723,10 +722,16 @@ patch("port/hle/game.c",
       "#define GAME_EU_VALUE(name, eu, jp) eu,\n#define GAME_JP_VALUE(name, eu, jp) jp,\n    {GAME_ADDRESSES(GAME_EU_VALUE)},\n    {GAME_ADDRESSES(GAME_JP_VALUE)},\n",
       "#define GAME_EU_VALUE(name, eu, jp, mod) eu,\n#define GAME_JP_VALUE(name, eu, jp, mod) jp,\n#define GAME_MOD_VALUE(name, eu, jp, mod) mod,\n"
       "    {GAME_ADDRESSES(GAME_EU_VALUE)},\n    {GAME_ADDRESSES(GAME_JP_VALUE)},\n    {GAME_ADDRESSES(GAME_MOD_VALUE)},\n")
-patch("port/hle/game.c",
-      '    {0x1855DF702BBE6B8Dull, "Saint Seiya: Meiou Hades Juunikyuu-hen (Japan, SLPS-25744)"},\n};',
-      '    {0x1855DF702BBE6B8Dull, "Saint Seiya: Meiou Hades Juunikyuu-hen (Japan, SLPS-25744)"},\n'
-      '    {0x0F0F3957C031EF76ull, "Saint Seiya: The Hades (modified ISO: dubbing build, unpacked SLES)"},\n};')
+gc = open("port/hle/game.c", encoding="utf-8").read()
+if "(modified ISO: dubbing build" in gc:      # ja remendado antes: so troca o hash
+    gc = re.sub(r"0x[0-9A-Fa-f]+ull(, \"Saint Seiya: The Hades \(modified ISO: dubbing build)", r"0x03BFEE5906CE6627ull\1", gc)
+    open("port/hle/game.c", "w", encoding="utf-8").write(gc)
+    print("atualizado: hash do mod em port/hle/game.c")
+else:
+    patch("port/hle/game.c",
+          '    {0x1855DF702BBE6B8Dull, "Saint Seiya: Meiou Hades Juunikyuu-hen (Japan, SLPS-25744)"},\n};',
+          '    {0x1855DF702BBE6B8Dull, "Saint Seiya: Meiou Hades Juunikyuu-hen (Japan, SLPS-25744)"},\n'
+          '    {0x03BFEE5906CE6627ull, "Saint Seiya: The Hades (modified ISO: dubbing build, unpacked SLES)"},\n};')
 patch("port/hle/game.c",
       "    rt_functab = v == GAME_JP ? jp_functab : eu_functab;\n    rt_functab_count = v == GAME_JP ? jp_functab_count : eu_functab_count;\n",
       "    rt_functab = v == GAME_JP ? jp_functab : v == GAME_MOD ? mod_functab : eu_functab;\n"

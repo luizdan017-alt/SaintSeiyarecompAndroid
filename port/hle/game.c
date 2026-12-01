@@ -30,7 +30,7 @@ static const struct {
 } known[GAME_VERSIONS] = {
     {0x61BAC351F3463E34ull, "Saint Seiya: The Hades (Europe, SLES-54162)"},
     {0x1855DF702BBE6B8Dull, "Saint Seiya: Meiou Hades Juunikyuu-hen (Japan, SLPS-25744)"},
-    {0x0F0F3957C031EF76ull, "Saint Seiya: The Hades (modified ISO: dubbing build, unpacked SLES)"},
+    {0x03BFEE5906CE6627ull, "Saint Seiya: The Hades (modified ISO: dubbing build, unpacked SLES)"},
 };
 
 u32 game_addr[GA_COUNT];

@@ -379,6 +379,20 @@ static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 
 static void wr16(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
 static void wr32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 
+/* O carregador dessa ISO (menu PAL/NTSC da tela de inicio) remenda o jogo na memoria antes de iniciar. Aqui vale a opcao PAL (a que o
+ * port usa, 50 Hz): modo 3 no SetGsCrt (0x10F260) e as 4 instrucoes originais no lugar dos desvios para a caverna em 0xFFF40. */
+static void pal_patch(u8 *img, u32 load, u32 size) {
+    static const u32 P[4][3] = {{0x104B98, 0xFCC20000, 0xDE030020}, {0x104BE8, 0xFCA30000, 0xDE020020},
+                                {0x30B7B0, 0xFC650080, 0xDC850018}, {0x30B7BC, 0xDC840028, 0xFC6400A0}};
+    if (load > 0x10F260 || size < 0x30B7C8 - load || rd32(img + 0x10F260 - load) != 0x34050002 || (rd32(img + 0x104B98 - load) >> 26) != 3) {
+        fprintf(stderr, "remendo PAL do carregador: nao se aplica a esta imagem\n");
+        return;
+    }
+    wr32(img + 0x10F260 - load, 0x34050003);
+    for (int i = 0; i < 4; i++) { wr32(img + P[i][0] - load, P[i][1]); wr32(img + P[i][0] + 4 - load, P[i][2]); }
+    fprintf(stderr, "remendo PAL do carregador aplicado\n");
+}
+
 /* Se o arquivo e um SLES empacotado, troca-o por um ELF comum e devolve 1; devolve 0 se nao e empacotado (ou -1 se falhou). */
 static int unpack_if_packed(const char *path) {
     static const char tag[] = "SjCRUNCH v0.3 - By Sjeep";
@@ -418,6 +432,7 @@ static int unpack_if_packed(const char *path) {
         got += bs; p += 8 + cs; nb++;
     }
     fprintf(stderr, "desempacotado: %d blocos, %zu bytes\n", nb, got);
+    pal_patch(img, load, usz);
     /* ELF de 1 segmento (RWX) com a imagem inteira, entrada original do jogo */
     u8 eh[0x80] = {0};
     memcpy(eh, "\x7f" "ELF\x01\x01\x01", 7);
@@ -491,7 +506,7 @@ static void exit_note(void) { fprintf(stderr, "[SAIDA] o programa chamou exit()/
 /* ---- hash do executavel (para saber qual versao do jogo e) ---- */
 #define FNV_EU 0x61BAC351F3463E34ull    /* SLES-54162 (Europa), SLES_541.62 original */
 #define FNV_JP 0x1855DF702BBE6B8Dull    /* SLPS-25744 (Japao), SLPS_257.44 original */
-#define FNV_MOD 0x0F0F3957C031EF76ull   /* SLES_541.62 da ISO modificada (dublagem), depois de desempacotado */
+#define FNV_MOD 0x03BFEE5906CE6627ull   /* SLES_541.62 da ISO modificada (dublagem), desempacotado e com a opcao PAL do carregador */
 static unsigned long long file_fnv(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
@@ -515,6 +530,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
     install_crash_log();                  /* queda do motor: sinal, endereco e pilha no sstheh.log */
+    fprintf(stderr, "build: etapa 21 (remendo PAL do carregador; mod: FN_SIGNAL_SEMA 0x10F680, FN_PAD_MANAGER 0x138DF0)\n");
     atexit(exit_note);
     android_pin_thread(pthread_self(), "main");
     if (chdir(files)) fprintf(stderr, "chdir(%s) falhou\n", files);
