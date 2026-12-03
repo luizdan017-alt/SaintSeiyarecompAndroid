@@ -42,10 +42,18 @@ static u8 *io_slot(u32 a, u8 **seen) {
     return NULL;
 }
 
+int rt_lenient(Ctx *c, const char *what, u32 a, int size) {
+    static int on = -1, n;
+    if (on < 0) on = getenv("SSTHEH_LENIENT") && atoi(getenv("SSTHEH_LENIENT"));
+    if (!on) return 0;
+    if (n++ < 60) rt_log("lenient", "%s%d %08X (ra=%08X, em %s): tolerado, o jogo segue", what, size * 8, a, RW(31), rt_name_of(RW(31) - 8));
+    return 1;
+}
+
 u32 rt_mmio_read(Ctx *c, u32 a, int size) {
     u8 *seen;
     u8 *p = io_slot(a, &seen);
-    if (!p) rt_fatal(c, "read%d from unmapped address %08X", size * 8, a);
+    if (!p) { if (rt_lenient(c, "read", a, size)) return 0; rt_fatal(c, "read%d from unmapped address %08X", size * 8, a); }
     u32 p_ = a & 0x1FFFFFFF;
     if (p_ >= 0x10008000 && p_ < 0x1000F000) return dmac_read(p_);
     { u32 tv; if (timer_read(p_, &tv)) return tv; }
@@ -67,7 +75,7 @@ u32 rt_mmio_read(Ctx *c, u32 a, int size) {
 void rt_mmio_write(Ctx *c, u32 a, int size, u64 value) {
     u8 *seen;
     u8 *p = io_slot(a, &seen);
-    if (!p) rt_fatal(c, "write%d to unmapped address %08X", size * 8, a);
+    if (!p) { if (rt_lenient(c, "write", a, size)) return; rt_fatal(c, "write%d to unmapped address %08X", size * 8, a); }
     u32 p_ = a & 0x1FFFFFFF;
     if (p_ >= 0x10008000 && p_ < 0x1000F000 && size <= 4 && dmac_write(c, p_, (u32)value)) return;
     if (size <= 4 && timer_write(p_, (u32)value)) return;

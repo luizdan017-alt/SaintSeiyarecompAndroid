@@ -2,6 +2,7 @@
 #pragma once
 #include "r5900.h"
 
+int rt_lenient(Ctx *c, const char *what, u32 a, int size);
 _Noreturn void rt_fatal(Ctx *c, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 void rt_log(const char *area, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 extern int rt_verbose;

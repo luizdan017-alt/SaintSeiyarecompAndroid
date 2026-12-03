@@ -49,7 +49,7 @@ void rt_call(Ctx *c, u32 addr) {
         if (fn_map_for != rt_functab) { build_fn_map(); g = fn_map[mi]; if (g) { g(c); return; } }
     }
     const FuncEntry *f = rt_find(addr);
-    if (!f) rt_fatal(c, "call to %08X, which is not a known function (from %s)", addr, rt_name_of(RW(31) - 8));
+    if (!f) { if (rt_lenient(c, "call", addr, 0)) { SET64(2, 0); return; } rt_fatal(c, "call to %08X, which is not a known function (from %s)", addr, rt_name_of(RW(31) - 8)); }
     f->fn(c);
 }
 

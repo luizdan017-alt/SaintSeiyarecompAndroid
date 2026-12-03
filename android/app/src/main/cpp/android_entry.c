@@ -530,7 +530,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
     install_crash_log();                  /* queda do motor: sinal, endereco e pilha no sstheh.log */
-    fprintf(stderr, "build: etapa 21 (remendo PAL do carregador; mod: FN_SIGNAL_SEMA 0x10F680, FN_PAD_MANAGER 0x138DF0)\n");
+    fprintf(stderr, "build: etapa 22 (modo tolerante para a ISO modificada; remendo PAL do carregador)\n");
     atexit(exit_note);
     android_pin_thread(pthread_self(), "main");
     if (chdir(files)) fprintf(stderr, "chdir(%s) falhou\n", files);
@@ -551,6 +551,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv) {
     describe(exe);
     unsigned long long fh = file_fnv(exe);
     const char *am = getenv("SSTHEH_ACCEPT_MOD");
+    if (fh == FNV_MOD) { setenv("SSTHEH_LENIENT", "1", 0); fprintf(stderr, "ISO modificada: modo tolerante ligado (SSTHEH_LENIENT)\n"); }
     if (fh != FNV_EU && fh != FNV_JP && fh != FNV_MOD && !(am && *am && strcmp(am, "0"))) {
         fprintf(stderr,
                 "ERRO: o executavel (fnv %016llX) nao e o SLES_541.62 (EU), o SLPS_257.44 (JP) nem o da ISO modificada conhecida.\n"

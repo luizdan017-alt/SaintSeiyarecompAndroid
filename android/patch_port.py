@@ -737,3 +737,27 @@ patch("port/hle/game.c",
       "    rt_functab = v == GAME_JP ? jp_functab : v == GAME_MOD ? mod_functab : eu_functab;\n"
       "    rt_functab_count = v == GAME_JP ? jp_functab_count : v == GAME_MOD ? mod_functab_count : eu_functab_count;\n")
 
+# 20) modo tolerante (SSTHEH_LENIENT=1; o app liga sozinho para a ISO modificada): leitura/escrita em endereco inexistente e chamada de
+#     funcao desconhecida viram um aviso no log (rt_lenient) em vez de derrubar o jogo. A thread de tarefas da ISO modificada recebe um
+#     evento com ponteiro invalido; assim o jogo segue e o log mostra a proxima falha de verdade.
+patch("port/runtime/runtime.h",
+      "_Noreturn void rt_fatal(",
+      "int rt_lenient(Ctx *c, const char *what, u32 a, int size);\n_Noreturn void rt_fatal(")
+patch("port/runtime/memory.c",
+      "u32 rt_mmio_read(Ctx *c, u32 a, int size) {\n",
+      "int rt_lenient(Ctx *c, const char *what, u32 a, int size) {\n"
+      "    static int on = -1, n;\n"
+      "    if (on < 0) on = getenv(\"SSTHEH_LENIENT\") && atoi(getenv(\"SSTHEH_LENIENT\"));\n"
+      "    if (!on) return 0;\n"
+      "    if (n++ < 60) rt_log(\"lenient\", \"%s%d %08X (ra=%08X, em %s): tolerado, o jogo segue\", what, size * 8, a, RW(31), rt_name_of(RW(31) - 8));\n"
+      "    return 1;\n}\n\nu32 rt_mmio_read(Ctx *c, u32 a, int size) {\n")
+patch("port/runtime/memory.c",
+      "    if (!p) rt_fatal(c, \"read%d from unmapped address %08X\", size * 8, a);\n",
+      "    if (!p) { if (rt_lenient(c, \"read\", a, size)) return 0; rt_fatal(c, \"read%d from unmapped address %08X\", size * 8, a); }\n")
+patch("port/runtime/memory.c",
+      "    if (!p) rt_fatal(c, \"write%d to unmapped address %08X\", size * 8, a);\n",
+      "    if (!p) { if (rt_lenient(c, \"write\", a, size)) return; rt_fatal(c, \"write%d to unmapped address %08X\", size * 8, a); }\n")
+patch("port/runtime/cpu.c",
+      "    if (!f) rt_fatal(c, \"call to %08X, which is not a known function (from %s)\", addr, rt_name_of(RW(31) - 8));\n",
+      "    if (!f) { if (rt_lenient(c, \"call\", addr, 0)) { SET64(2, 0); return; } rt_fatal(c, \"call to %08X, which is not a known function (from %s)\", addr, rt_name_of(RW(31) - 8)); }\n")
+
