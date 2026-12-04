@@ -743,14 +743,51 @@ patch("port/hle/game.c",
 patch("port/runtime/runtime.h",
       "_Noreturn void rt_fatal(",
       "int rt_lenient(Ctx *c, const char *what, u32 a, int size);\n_Noreturn void rt_fatal(")
-patch("port/runtime/memory.c",
-      "u32 rt_mmio_read(Ctx *c, u32 a, int size) {\n",
-      "int rt_lenient(Ctx *c, const char *what, u32 a, int size) {\n"
-      "    static int on = -1, n;\n"
-      "    if (on < 0) on = getenv(\"SSTHEH_LENIENT\") && atoi(getenv(\"SSTHEH_LENIENT\"));\n"
-      "    if (!on) return 0;\n"
-      "    if (n++ < 60) rt_log(\"lenient\", \"%s%d %08X (ra=%08X, em %s): tolerado, o jogo segue\", what, size * 8, a, RW(31), rt_name_of(RW(31) - 8));\n"
-      "    return 1;\n}\n\nu32 rt_mmio_read(Ctx *c, u32 a, int size) {\n")
+MEM_C = "port/runtime/memory.c"
+LENIENT_FN = r'''
+/* --- lenient begin --- */
+static u32 lw(u32 a) { return a <= 0x02000000u - 4 ? *(u32 *)(rt_ram + a) : 0xDEADBEEFu; }
+
+static void lenient_dump(Ctx *c) {
+    u32 sp = RW(29), gp = RW(28);
+    rt_log("lenient", "regs s0=%08X s1=%08X s2=%08X t9=%08X a0=%08X v0=%08X sp=%08X gp=%08X", RW(16), RW(17), RW(18), RW(25), RW(4), RW(2), sp, gp);
+    rt_log("lenient", "gp-30060=%08X gp-30056=%08X gp-30048=%08X gp-30044=%08X", lw(gp - 30060), lw(gp - 30056), lw(gp - 30048), lw(gp - 30044));
+    u32 tt = lw((sp + 0) & ~15u), ev = lw((sp + 16) & ~15u);
+    rt_log("lenient", "chamador: this=%08X evento=%08X", tt, ev);
+    for (int r = -16; r < 64; r += 16)
+        rt_log("lenient", "evento %08X: %08X %08X %08X %08X", ev + r, lw(ev + r), lw(ev + r + 4), lw(ev + r + 8), lw(ev + r + 12));
+    for (int r = 0; r < 96; r += 16)
+        rt_log("lenient", "this+%d %08X: %08X %08X %08X %08X", 112 + r, tt + 112 + r, lw(tt + 112 + r), lw(tt + 116 + r), lw(tt + 120 + r), lw(tt + 124 + r));
+    int shown = 0;
+    for (u32 i = 0; i < 0x400 && shown < 40; i += 4) {
+        u32 v = lw(sp + i);
+        if (v >= 0x100000u && v < 0x3C6A04u && !(v & 3)) { rt_log("lenient", "sp+%04X %08X em %s", i, v, rt_name_of(v - 8)); shown++; }
+    }
+}
+
+int rt_lenient(Ctx *c, const char *what, u32 a, int size) {
+    static int on = -1, n, dumped;
+    if (on < 0) on = getenv("SSTHEH_LENIENT") && atoi(getenv("SSTHEH_LENIENT"));
+    if (!on) return 0;
+    if (n++ < 60) rt_log("lenient", "%s%d %08X (ra=%08X, em %s): tolerado, o jogo segue", what, size * 8, a, RW(31), rt_name_of(RW(31) - 8));
+    if (!dumped && what[0] == 'r' && what[1] == 'e') { dumped = 1; lenient_dump(c); }
+    return 1;
+}
+/* --- lenient end --- */
+'''.strip("\n").replace("\n"+" "*10, "\n")
+with open(MEM_C, encoding="utf-8") as f: mc = f.read()
+import re
+LENIENT_FN = "\n".join(l[10:] if l.startswith(" " * 10) else l for l in LENIENT_FN.split("\n")) + "\n\n"
+if "/* --- lenient begin --- */" in mc:
+    mc = re.sub(r"/\* --- lenient begin --- \*/.*?/\* --- lenient end --- \*/\n\n", lambda m: LENIENT_FN, mc, flags=re.S)
+elif "int rt_lenient(" in mc:
+    mc = re.sub(r"int rt_lenient\(Ctx \*c, const char \*what, u32 a, int size\) \{.*?\n\}\n\n", lambda m: LENIENT_FN, mc, count=1, flags=re.S)
+else:
+    anchor = "u32 rt_mmio_read(Ctx *c, u32 a, int size) {\n"
+    if mc.count(anchor) != 1: sys.exit("ERRO: rt_mmio_read nao encontrado em memory.c")
+    mc = mc.replace(anchor, LENIENT_FN + anchor)
+with open(MEM_C, "w", encoding="utf-8") as f: f.write(mc)
+print("aplicado: rt_lenient em memory.c")
 patch("port/runtime/memory.c",
       "    if (!p) rt_fatal(c, \"read%d from unmapped address %08X\", size * 8, a);\n",
       "    if (!p) { if (rt_lenient(c, \"read\", a, size)) return 0; rt_fatal(c, \"read%d from unmapped address %08X\", size * 8, a); }\n")

@@ -530,7 +530,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
     install_crash_log();                  /* queda do motor: sinal, endereco e pilha no sstheh.log */
-    fprintf(stderr, "build: etapa 22 (modo tolerante para a ISO modificada; remendo PAL do carregador)\n");
+    fprintf(stderr, "build: etapa 23 (modo tolerante + despejo do evento; remendo PAL do carregador)\n");
     atexit(exit_note);
     android_pin_thread(pthread_self(), "main");
     if (chdir(files)) fprintf(stderr, "chdir(%s) falhou\n", files);
