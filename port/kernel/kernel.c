@@ -317,7 +317,9 @@ static void *thread_main(void *arg) {
     SET64(28, t->gp);
     SET64(29, t->stack + t->stack_size - 0x20);
     SET64(31, 0);
-    rt_log("kernel", "thread %d starts at %08X (%s), prio %d", id, t->entry, rt_name_of(t->entry), t->prio);
+    rt_log("kernel", "thread %d starts at %08X (%s), prio %d, arg=%08X [+0]=%08X [+4]=%08X [+8]=%08X [+52]=%08X", id, t->entry, rt_name_of(t->entry), t->prio,
+           t->arg, t->arg < 0x01FFFF00u ? rd32(c, t->arg) : 0, t->arg < 0x01FFFF00u ? rd32(c, t->arg + 4) : 0,
+           t->arg < 0x01FFFF00u ? rd32(c, t->arg + 8) : 0, t->arg < 0x01FFFF00u ? rd32(c, t->arg + 52) : 0);
     rt_call(c, t->entry);
 
     /* returning from the entry function ends the thread, like ExitThread */

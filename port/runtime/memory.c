@@ -53,8 +53,8 @@ static void lenient_dump(Ctx *c) {
     rt_log("lenient", "chamador: this=%08X evento=%08X", tt, ev);
     for (int r = -16; r < 64; r += 16)
         rt_log("lenient", "evento %08X: %08X %08X %08X %08X", ev + r, lw(ev + r), lw(ev + r + 4), lw(ev + r + 8), lw(ev + r + 12));
-    for (int r = 0; r < 96; r += 16)
-        rt_log("lenient", "this+%d %08X: %08X %08X %08X %08X", 112 + r, tt + 112 + r, lw(tt + 112 + r), lw(tt + 116 + r), lw(tt + 120 + r), lw(tt + 124 + r));
+    for (int r = 0; r < 208; r += 16)
+        rt_log("lenient", "this+%d %08X: %08X %08X %08X %08X", r, tt + r, lw(tt + r), lw(tt + r + 4), lw(tt + r + 8), lw(tt + r + 12));
     int shown = 0;
     for (u32 i = 0; i < 0x400 && shown < 40; i += 4) {
         u32 v = lw(sp + i);

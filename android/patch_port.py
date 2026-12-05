@@ -756,8 +756,8 @@ static void lenient_dump(Ctx *c) {
     rt_log("lenient", "chamador: this=%08X evento=%08X", tt, ev);
     for (int r = -16; r < 64; r += 16)
         rt_log("lenient", "evento %08X: %08X %08X %08X %08X", ev + r, lw(ev + r), lw(ev + r + 4), lw(ev + r + 8), lw(ev + r + 12));
-    for (int r = 0; r < 96; r += 16)
-        rt_log("lenient", "this+%d %08X: %08X %08X %08X %08X", 112 + r, tt + 112 + r, lw(tt + 112 + r), lw(tt + 116 + r), lw(tt + 120 + r), lw(tt + 124 + r));
+    for (int r = 0; r < 208; r += 16)
+        rt_log("lenient", "this+%d %08X: %08X %08X %08X %08X", r, tt + r, lw(tt + r), lw(tt + r + 4), lw(tt + r + 8), lw(tt + r + 12));
     int shown = 0;
     for (u32 i = 0; i < 0x400 && shown < 40; i += 4) {
         u32 v = lw(sp + i);
@@ -797,4 +797,10 @@ patch("port/runtime/memory.c",
 patch("port/runtime/cpu.c",
       "    if (!f) rt_fatal(c, \"call to %08X, which is not a known function (from %s)\", addr, rt_name_of(RW(31) - 8));\n",
       "    if (!f) { if (rt_lenient(c, \"call\", addr, 0)) { SET64(2, 0); return; } rt_fatal(c, \"call to %08X, which is not a known function (from %s)\", addr, rt_name_of(RW(31) - 8)); }\n")
+
+patch("port/kernel/kernel.c",
+      '    rt_log("kernel", "thread %d starts at %08X (%s), prio %d", id, t->entry, rt_name_of(t->entry), t->prio);\n',
+      '    rt_log("kernel", "thread %d starts at %08X (%s), prio %d, arg=%08X [+0]=%08X [+4]=%08X [+8]=%08X [+52]=%08X", id, t->entry, rt_name_of(t->entry), t->prio,\n'
+      '           t->arg, t->arg < 0x01FFFF00u ? rd32(c, t->arg) : 0, t->arg < 0x01FFFF00u ? rd32(c, t->arg + 4) : 0,\n'
+      '           t->arg < 0x01FFFF00u ? rd32(c, t->arg + 8) : 0, t->arg < 0x01FFFF00u ? rd32(c, t->arg + 52) : 0);\n')
 
